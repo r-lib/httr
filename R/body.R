@@ -8,29 +8,55 @@ body_config <- function(body = NULL,
 
   # Send single file lazily
   if (inherits(body, "form_file")) {
-    con <- file(body$path, "rb")
     size <- file.info(body$path)$size
+    if (is.na(size)) {
+      stop("File does not exist: ", body$path, call. = FALSE)
+    }
+
+    con <- NULL
+    eof <- FALSE
+    pos <- 0
+
+    close_con <- function() {
+      if (!is.null(con)) {
+        try(close(con), silent = TRUE)
+        con <<- NULL
+      }
+      eof <<- FALSE
+      pos <<- 0
+    }
+
+    readfunction <- function(nbytes, ...) {
+      if (eof) {
+        return(raw())
+      }
+      if (is.null(con)) {
+        con <<- file(body$path, "rb")
+      }
+      bin <- readBin(con, "raw", nbytes)
+      pos <<- pos + length(bin)
+      if (length(bin) < nbytes || pos >= size) {
+        close_con()
+        eof <<- TRUE
+      }
+      bin
+    }
+    attr(readfunction, "close") <- close_con
+
+    seekfunction <- function(offset, ...) {
+      if (is.null(con)) {
+        con <<- file(body$path, "rb")
+      }
+      eof <<- FALSE
+      pos <<- offset
+      seek(con, where = offset)
+    }
 
     return(c(
       config(
         post = TRUE,
-        readfunction = function(nbytes, ...) {
-          if (is.null(con)) {
-            return(raw())
-          }
-          bin <- readBin(con, "raw", nbytes)
-          if (length(bin) < nbytes) {
-            close(con)
-            con <<- NULL
-          }
-          bin
-        },
-        seekfunction = function(offset, ...) {
-          if (is.null(con)) {
-            con <<- file(body$path, "rb")
-          }
-          seek(con, where = offset)
-        },
+        readfunction = readfunction,
+        seekfunction = seekfunction,
         postfieldsize_large = size
       ),
       content_type(body$type)

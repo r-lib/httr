@@ -1,5 +1,8 @@
 # httr (development version)
 
+* File upload connections created by `upload_file()` are now closed reliably
+  when a request completes or fails (#761).
+
 # httr 1.4.9
 
 * Fixes for `R CMD check`

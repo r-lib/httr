@@ -148,8 +148,15 @@ request_perform <- function(req, handle, refresh = TRUE) {
   }
   curl::handle_setheaders(handle, .list = req$headers)
   on.exit(curl::handle_reset(handle), add = TRUE)
+  close_fn <- attr(req$options$readfunction, "close")
+  if (is.function(close_fn)) {
+    on.exit(close_fn(), add = TRUE)
+  }
 
   resp <- request_fetch(req$output, req$url, handle)
+  if (is.function(close_fn)) {
+    close_fn()
+  }
 
   # If return 401 and have auth token, refresh it and then try again
   needs_refresh <- refresh && resp$status_code == 401L &&
